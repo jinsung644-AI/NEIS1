@@ -1,26 +1,37 @@
 import React from 'react';
-import { SchoolInfo, CalendarEventItem } from '../types';
-import { Building, MapPin, Phone, ExternalLink, Calendar, GraduationCap, Clock, Award } from 'lucide-react';
+import { SchoolInfo, CalendarEventItem, MealItem } from '../types';
+import { Building, MapPin, Phone, ExternalLink, Calendar, GraduationCap, Clock, Award, Utensils } from 'lucide-react';
 
 interface SchoolInfoCardProps {
   school: SchoolInfo;
   events: CalendarEventItem[];
+  meals?: MealItem[];
+  activeTab?: 'schedule' | 'meal';
+  onSelectTab?: (tab: 'schedule' | 'meal') => void;
 }
 
-export const SchoolInfoCard: React.FC<SchoolInfoCardProps> = ({ school, events }) => {
+export const SchoolInfoCard: React.FC<SchoolInfoCardProps> = ({
+  school,
+  events,
+  meals = [],
+  activeTab,
+  onSelectTab,
+}) => {
   const examEvents = events.filter((e) => e.category === 'exam');
-  const vacationEvents = events.filter((e) => e.category === 'vacation');
   const totalEvents = events.length;
 
-  // Find next upcoming event from today
+  // Today's meal count
   const todayIso = new Date().toISOString().split('T')[0];
+  const todayMeals = meals.filter((m) => m.ymd === todayIso);
+
+  // Find next upcoming event from today
   const upcomingEvents = events
     .filter((e) => e.date >= todayIso)
     .sort((a, b) => a.date.localeCompare(b.date));
   const nextEvent = upcomingEvents[0];
 
   return (
-    <div className="w-full bg-white dark:bg-slate-900 rounded-2xl p-5 border border-gray-200 dark:border-slate-800 shadow-sm transition-all flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+    <div className="w-full bg-white dark:bg-slate-900 rounded-2xl p-5 border border-gray-200 dark:border-slate-800 shadow-xs transition-all flex flex-col lg:flex-row lg:items-center justify-between gap-6">
       {/* School Primary Details */}
       <div className="flex-1 space-y-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -90,15 +101,39 @@ export const SchoolInfoCard: React.FC<SchoolInfoCardProps> = ({ school, events }
           </div>
         </div>
 
-        <div className="flex items-center gap-3 bg-gray-50 dark:bg-slate-800/60 p-3 rounded-xl border border-gray-100 dark:border-slate-800">
-          <div className="w-9 h-9 rounded-lg bg-rose-100 dark:bg-rose-900/50 text-rose-600 dark:text-rose-300 flex items-center justify-center font-bold">
-            <Award className="w-4 h-4" />
-          </div>
-          <div>
-            <div className="text-[11px] text-gray-400 font-medium">시험 / 평가</div>
-            <div className="text-base font-bold text-[#1D1D1F] dark:text-white">{examEvents.length}회</div>
-          </div>
-        </div>
+        {/* Meal Badge / Quick Access */}
+        {onSelectTab && (
+          <button
+            onClick={() => onSelectTab('meal')}
+            className={`flex items-center gap-3 p-3 rounded-xl border transition text-left cursor-pointer ${
+              activeTab === 'meal'
+                ? 'bg-orange-500 text-white border-orange-600 shadow-xs'
+                : 'bg-orange-50/70 dark:bg-orange-950/30 hover:bg-orange-100/80 dark:hover:bg-orange-900/40 text-orange-900 dark:text-orange-200 border-orange-200 dark:border-orange-900/50'
+            }`}
+          >
+            <div
+              className={`w-9 h-9 rounded-lg flex items-center justify-center font-bold shrink-0 ${
+                activeTab === 'meal'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-orange-500 text-white'
+              }`}
+            >
+              <Utensils className="w-4 h-4" />
+            </div>
+            <div>
+              <div
+                className={`text-[11px] font-medium ${
+                  activeTab === 'meal' ? 'text-orange-100' : 'text-orange-700 dark:text-orange-300'
+                }`}
+              >
+                오늘의 급식
+              </div>
+              <div className="text-base font-bold flex items-center gap-1">
+                <span>{todayMeals.length > 0 ? `${todayMeals.length}개 식단` : '식단표 보기'}</span>
+              </div>
+            </div>
+          </button>
+        )}
 
         {nextEvent && (
           <div className="flex items-center gap-3 bg-blue-50/80 dark:bg-blue-950/40 p-3 rounded-xl border border-blue-100 dark:border-blue-900/50 max-w-xs">
@@ -119,5 +154,4 @@ export const SchoolInfoCard: React.FC<SchoolInfoCardProps> = ({ school, events }
       </div>
     </div>
   );
-
 };

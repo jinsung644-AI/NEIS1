@@ -1,4 +1,115 @@
-import { NeisScheduleRow, CalendarEventItem, EventCategory, SchoolInfo } from '../types';
+import { NeisScheduleRow, CalendarEventItem, EventCategory, SchoolInfo, NeisMealRow, MealItem, DishInfo } from '../types';
+
+export const ALLERGY_MAP: Record<number, string> = {
+  1: '난류(계란)',
+  2: '우유',
+  3: '메밀',
+  4: '땅콩',
+  5: '대두(콩)',
+  6: '밀',
+  7: '고등어',
+  8: '게',
+  9: '새우',
+  10: '돼지고기',
+  11: '복숭아',
+  12: '토마토',
+  13: '아황산류',
+  14: '호두',
+  15: '닭고기',
+  16: '쇠고기',
+  17: '오징어',
+  18: '조개류(굴/전복/홍합)',
+  19: '잣',
+};
+
+// Parse dish string like "차돌된장찌개 (5.6.13.16)<br/>돈육불고기 (1.5.6.10)"
+export function parseDishes(rawDishStr: string): DishInfo[] {
+  if (!rawDishStr) return [];
+
+  // Replace <br/>, <br>, \n with newlines
+  const lines = rawDishStr
+    .replace(/<br\s*\/?>/gi, '\n')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  return lines.map((line) => {
+    // Extract allergy numbers inside parentheses e.g. (1.5.6.10) or (5,6,13)
+    const match = line.match(/\(([\d\.\,\s]+)\)/);
+    let allergies: number[] = [];
+
+    if (match) {
+      const numbersStr = match[1];
+      allergies = numbersStr
+        .split(/[\.\,]/)
+        .map((num) => parseInt(num.trim(), 10))
+        .filter((num) => !isNaN(num) && num >= 1 && num <= 19);
+    }
+
+    // Clean dish name by removing parentheses with numbers
+    const cleanName = line.replace(/\(([\d\.\,\s]+)\)/, '').trim();
+
+    return {
+      name: cleanName,
+      allergies,
+    };
+  });
+}
+
+// Transform NEIS Meal rows to MealItem objects
+export function transformMealRows(rows: NeisMealRow[]): MealItem[] {
+  return rows.map((row) => {
+    const isoDate = formatYmdToIso(row.MLSV_YMD);
+    const parsedDishes = parseDishes(row.DDISH_NM);
+
+    return {
+      id: `${row.MLSV_YMD}-${row.MMEAL_SC_CODE}`,
+      ymd: isoDate,
+      rawYmd: row.MLSV_YMD,
+      mealCode: row.MMEAL_SC_CODE,
+      mealName: row.MMEAL_SC_NM || (row.MMEAL_SC_CODE === '1' ? '조식' : row.MMEAL_SC_CODE === '2' ? '중식' : '석식'),
+      dishes: parsedDishes,
+      rawDishes: row.DDISH_NM,
+      calories: row.CAL_INFO,
+      origin: row.ORGC_INFO ? row.ORGC_INFO.replace(/<br\s*\/?>/gi, '\n') : undefined,
+      nutrition: row.NTR_INFO ? row.NTR_INFO.replace(/<br\s*\/?>/gi, '\n') : undefined,
+    };
+  });
+}
+
+// Fetch Meal from API
+export async function fetchSchoolMeal(
+  atptCode: string,
+  schoolCode: string,
+  apiKey: string,
+  fromYmd: string,
+  toYmd: string
+): Promise<MealItem[]> {
+  try {
+    const url = `/api/neis/meal?atptCode=${encodeURIComponent(atptCode)}&schoolCode=${encodeURIComponent(schoolCode)}&fromYmd=${fromYmd}&toYmd=${toYmd}&apiKey=${encodeURIComponent(apiKey)}`;
+    const response = await fetch(url);
+    if (!response.ok) {
+      throw new Error(`Server returned status ${response.status}`);
+    }
+    const data = await response.json();
+
+    if (data.mealServiceDietInfo && data.mealServiceDietInfo[1] && data.mealServiceDietInfo[1].row) {
+      return transformMealRows(data.mealServiceDietInfo[1].row as NeisMealRow[]);
+    }
+
+    return [];
+  } catch (err) {
+    console.warn('Backend proxy meal fetch failed, attempting direct fetch:', err);
+    const directUrl = `https://open.neis.go.kr/hub/mealServiceDietInfo?KEY=${encodeURIComponent(apiKey)}&Type=json&pIndex=1&pSize=1000&ATPT_OFCDC_SC_CODE=${encodeURIComponent(atptCode)}&SD_SCHUL_CODE=${encodeURIComponent(schoolCode)}&MLSV_FROM_YMD=${fromYmd}&MLSV_TO_YMD=${toYmd}`;
+    const resp = await fetch(directUrl);
+    const data = await resp.json();
+
+    if (data.mealServiceDietInfo && data.mealServiceDietInfo[1] && data.mealServiceDietInfo[1].row) {
+      return transformMealRows(data.mealServiceDietInfo[1].row as NeisMealRow[]);
+    }
+    return [];
+  }
+}
 
 export function getEventCategory(eventName: string, sbtrDdScNm: string = ''): {
   category: EventCategory;
