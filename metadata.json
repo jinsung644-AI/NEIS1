@@ -1,0 +1,6 @@
+{
+  "name": "나이스 학사일정 달력",
+  "description": "전국 초·중·고등학교 이름을 검색하여 학사일정을 애플 스타일의 세련된 달력으로 한눈에 확인하는 웹앱",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
